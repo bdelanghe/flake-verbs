@@ -88,6 +88,18 @@ async function driftWithFakeGh(root: string) {
   return JSON.parse(text) as Awaited<ReturnType<typeof inputDrift.run>>;
 }
 
+// A lock that follows a release branch is compared against that branch, not
+// the default one — release-branch backports are not "unpushed commits".
+const rel = await driftWithFakeGh(new URL("../fixtures/release", import.meta.url).pathname);
+expect("release branch: behind, not orphaned", rel.inputs[0]?.status, "behind");
+
+// A followed ref that no longer exists upstream (a merged, deleted branch)
+// says nothing about the locked rev: it is measured against the default
+// branch instead, where this one sits 5 commits back.
+const gone = await driftWithFakeGh(new URL("../fixtures/refgone", import.meta.url).pathname);
+expect("followed ref gone: behind, not orphaned", gone.inputs[0]?.status, "behind");
+expect("followed ref gone: the detail says so", gone.inputs[0]?.detail.includes("followed ref feature/x not found"), true);
+
 // A failed compare is only evidence of an orphaned rev when GitHub says the
 // rev doesn't exist (404). A server error or timeout is "unknown", not LOST.
 const cf = await driftWithFakeGh(new URL("../fixtures/comparefail", import.meta.url).pathname);

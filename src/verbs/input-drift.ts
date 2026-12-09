@@ -100,10 +100,27 @@ export const inputDrift = defineVerb({
         continue;
       }
 
-      const branch = meta.default_branch;
-      const head = await ghJson<{ sha: string; commit: { committer: { date: string } } }>([
-        `repos/${slug}/commits/${branch}`,
-      ]);
+      // Compare against what the input follows. A lock on `nixos-24.05` holds
+      // backports the default branch never gets; measured against the default
+      // branch, every release-branch input reads as orphaned.
+      type Head = { sha: string; commit: { committer: { date: string } } };
+      let branch = ref.ref ?? meta.default_branch;
+      let headRes = await ghCall<Head>([`repos/${slug}/commits/${branch}`]);
+      // The followed ref can be gone (a branch merged and deleted). Comparing
+      // against a ref that does not exist is a 404 too, which would read as
+      // "rev unknown to the repo". Measure against the default branch instead,
+      // and say so.
+      let refNote = "";
+      if (
+        !headRes.ok &&
+        (headRes.status === 404 || headRes.status === 422) &&
+        branch !== meta.default_branch
+      ) {
+        refNote = ` (followed ref ${branch} not found in ${slug}; measured against ${meta.default_branch})`;
+        branch = meta.default_branch;
+        headRes = await ghCall<Head>([`repos/${slug}/commits/${branch}`]);
+      }
+      const head = headRes.ok ? headRes.data : null;
       const upstreamRev = head?.sha;
       const upstreamDate = head?.commit?.committer?.date?.slice(0, 10);
 
@@ -114,7 +131,7 @@ export const inputDrift = defineVerb({
           locked: ref,
           upstream_rev: upstreamRev,
           upstream_date: upstreamDate,
-          detail: `at ${branch} head`,
+          detail: `at ${branch} head${refNote}`,
         });
         continue;
       }
@@ -137,7 +154,7 @@ export const inputDrift = defineVerb({
           locked: ref,
           upstream_rev: upstreamRev,
           upstream_date: upstreamDate,
-          detail: `could not compare against ${slug} (${res.status ? `HTTP ${res.status}` : "gh failed"}) — try again`,
+          detail: `could not compare against ${slug} (${res.status ? `HTTP ${res.status}` : "gh failed"}) — try again${refNote}`,
         });
         continue;
       }
@@ -149,7 +166,7 @@ export const inputDrift = defineVerb({
           locked: ref,
           upstream_rev: upstreamRev,
           upstream_date: upstreamDate,
-          detail: `locked rev ${ref.rev.slice(0, 7)} is unknown to ${slug} — it exists only in a local checkout`,
+          detail: `locked rev ${ref.rev.slice(0, 7)} is unknown to ${slug} — it exists only in a local checkout${refNote}`,
         });
         continue;
       }
@@ -162,7 +179,7 @@ export const inputDrift = defineVerb({
           locked: ref,
           upstream_rev: upstreamRev,
           upstream_date: upstreamDate,
-          detail: `locked rev carries ${cmp.behind_by} commit(s) not on ${branch} — unpushed or on a deleted branch`,
+          detail: `locked rev carries ${cmp.behind_by} commit(s) not on ${branch} — unpushed or on a deleted branch${refNote}`,
         });
         continue;
       }
@@ -174,9 +191,9 @@ export const inputDrift = defineVerb({
         upstream_rev: upstreamRev,
         upstream_date: upstreamDate,
         detail:
-          cmp.ahead_by > 0
+          (cmp.ahead_by > 0
             ? `${cmp.ahead_by} commit(s) behind ${branch} (locked ${ref.last_modified_iso ?? "?"}, head ${upstreamDate ?? "?"})`
-            : `at ${branch} head`,
+            : `at ${branch} head`) + refNote,
       });
     }
 

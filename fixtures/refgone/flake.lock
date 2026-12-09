@@ -1,0 +1,11 @@
+{
+  "nodes": {
+    "root": { "inputs": { "lib": "lib" } },
+    "lib": {
+      "locked": { "type": "github", "owner": "o", "repo": "lib", "rev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "lastModified": 1755000000 },
+      "original": { "type": "github", "owner": "o", "repo": "lib", "ref": "feature/x" }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
