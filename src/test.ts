@@ -9,6 +9,9 @@
  */
 import { inputs } from "./verbs/inputs.ts";
 import { inputDrift } from "./verbs/input-drift.ts";
+import { namespaceIsSet } from "./deep.ts";
+
+import { readDirectInputs } from "./lock.ts";
 
 const ROOT = new URL("../fixtures/testflake", import.meta.url).pathname;
 let fails = 0;
@@ -22,6 +25,46 @@ const inv = await inputs.run({ root: ROOT, unusedOnly: false, deep: false });
 const verdictOf = (n: string) => inv.inputs.find((i) => i.name === n)?.verdict;
 expect("used is referenced", verdictOf("used"), "referenced");
 expect("dead is unused", verdictOf("dead"), "unused");
+
+// `outputs = inputs@{ … }:` names inputs just like `outputs = { … }:` does,
+// including when the param list continues onto the next line.
+const AT = new URL("../fixtures/atpattern", import.meta.url).pathname;
+const at = await inputs.run({ root: AT, unusedOnly: false, deep: false });
+const atVerdict = (n: string) => at.inputs.find((i) => i.name === n)?.verdict;
+expect("at-pattern: used is referenced", atVerdict("used"), "referenced");
+expect("at-pattern: dead is unused", atVerdict("dead"), "unused");
+expect("at-pattern: alsodead is unused", atVerdict("alsodead"), "unused");
+
+// --deep: an option namespace set inside flake.nix itself is set. Ignoring
+// flake.nix turned a load-bearing module import into a false `unused`.
+const INFLAKE = new URL("../fixtures/deepinflake", import.meta.url).pathname;
+expect("deep: option set in flake.nix counts", await namespaceIsSet(INFLAKE, "programs.devcontainers-cli"), true);
+// …but the `"${dx}/…"` import line itself is not a setting of `programs.dx`.
+expect("deep: import line is not a setting", await namespaceIsSet(INFLAKE, "programs.dx"), false);
+
+// A follows path is input names walked from the root, not a node key:
+// ["hm", "nixpkgs"] lands on hm's nixpkgs (node `nixpkgs_2`), not root's.
+const FOLLOWS = new URL("../fixtures/follows", import.meta.url).pathname;
+const followed = await readDirectInputs(FOLLOWS);
+expect("follows: hmpkgs resolves via hm", followed.get("hmpkgs")?.rev, "3".repeat(40));
+expect("follows: nixpkgs is root's own", followed.get("nixpkgs")?.rev, "1".repeat(40));
+
+// Dotted declarations (`inputs.x.url = …`, `inputs.x.inputs.y.follows = …`)
+// are declarations too — they must not count as uses.
+const DOTTED = new URL("../fixtures/dotted", import.meta.url).pathname;
+const dotted = await inputs.run({ root: DOTTED, unusedOnly: false, deep: false });
+const dottedVerdict = (n: string) => dotted.inputs.find((i) => i.name === n)?.verdict;
+expect("dotted: used is referenced", dottedVerdict("used"), "referenced");
+expect("dotted: dead is unused", dottedVerdict("dead"), "unused");
+expect("dotted: alsodead is unused", dottedVerdict("alsodead"), "unused");
+
+// A line that only *uses* an input through `inputs.` (the body of
+// `outputs = inputs:` starting on the next line) is not a declaration.
+const BODYUSE = new URL("../fixtures/bodyuse", import.meta.url).pathname;
+const bodyuse = await inputs.run({ root: BODYUSE, unusedOnly: false, deep: false });
+const bodyuseVerdict = (n: string) => bodyuse.inputs.find((i) => i.name === n)?.verdict;
+expect("body use: parts is referenced", bodyuseVerdict("parts"), "referenced");
+expect("body use: dead is unused", bodyuseVerdict("dead"), "unused");
 
 const drift = await inputDrift.run({ root: ROOT, problemsOnly: false });
 const statusOf = (n: string) => drift.inputs.find((i) => i.name === n)?.status;
@@ -49,6 +92,20 @@ async function driftWithFakeGh(root: string) {
 // the default one — release-branch backports are not "unpushed commits".
 const rel = await driftWithFakeGh(new URL("../fixtures/release", import.meta.url).pathname);
 expect("release branch: behind, not orphaned", rel.inputs[0]?.status, "behind");
+
+// A followed ref that no longer exists upstream (a merged, deleted branch)
+// says nothing about the locked rev: it is measured against the default
+// branch instead, where this one sits 5 commits back.
+const gone = await driftWithFakeGh(new URL("../fixtures/refgone", import.meta.url).pathname);
+expect("followed ref gone: behind, not orphaned", gone.inputs[0]?.status, "behind");
+expect("followed ref gone: the detail says so", gone.inputs[0]?.detail.includes("followed ref feature/x not found"), true);
+
+// A failed compare is only evidence of an orphaned rev when GitHub says the
+// rev doesn't exist (404). A server error or timeout is "unknown", not LOST.
+const cf = await driftWithFakeGh(new URL("../fixtures/comparefail", import.meta.url).pathname);
+const cfStatus = (n: string) => cf.inputs.find((i) => i.name === n)?.status;
+expect("compare 5xx: unknown, not orphaned", cfStatus("flaky"), "unknown");
+expect("compare 404: still orphaned", cfStatus("gone"), "orphaned");
 
 console.log(fails ? `\n${fails} FAILED` : "\nall verb fixtures pass");
 process.exit(fails ? 1 : 0);

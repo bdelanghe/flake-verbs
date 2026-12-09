@@ -1,0 +1,10 @@
+#!/bin/sh
+# Stand-in for `gh api`: the lock follows feature/x, which was merged into main
+# and deleted. The ref answers 404 everywhere; the locked rev is on main, 5 back.
+A=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+case "$2" in
+  repos/o/lib) echo '{"default_branch":"main"}' ;;
+  repos/o/lib/commits/main) echo '{"sha":"mmmm","commit":{"committer":{"date":"2026-11-01T00:00:00Z"}}}' ;;
+  repos/o/lib/compare/$A...main) echo '{"ahead_by":5,"behind_by":0}' ;;
+  *) echo '{"message":"Not Found"}'; echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
+esac

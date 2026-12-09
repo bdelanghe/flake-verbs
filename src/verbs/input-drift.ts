@@ -24,13 +24,28 @@ const Output = versioned({
  * process listing or an MCP transcript.
  */
 async function ghJson<T>(args: string[]): Promise<T | null> {
+  const r = await ghCall<T>(args);
+  return r.ok ? r.data : null;
+}
+
+/** Like ghJson, but a failure keeps the HTTP status `gh` reported, if any. */
+async function ghCall<T>(
+  args: string[],
+): Promise<{ ok: true; data: T } | { ok: false; status?: number }> {
   try {
     const proc = Bun.spawn(["gh", "api", ...args], { stdout: "pipe", stderr: "pipe" });
-    const [text, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-    if (code !== 0) return null;
-    return JSON.parse(text) as T;
+    const [text, err, code] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    if (code !== 0) {
+      const m = err.match(/\(HTTP (\d{3})\)/);
+      return { ok: false, status: m ? Number(m[1]) : undefined };
+    }
+    return { ok: true, data: JSON.parse(text) as T };
   } catch {
-    return null;
+    return { ok: false };
   }
 }
 
@@ -88,10 +103,24 @@ export const inputDrift = defineVerb({
       // Compare against what the input follows. A lock on `nixos-24.05` holds
       // backports the default branch never gets; measured against the default
       // branch, every release-branch input reads as orphaned.
-      const branch = ref.ref ?? meta.default_branch;
-      const head = await ghJson<{ sha: string; commit: { committer: { date: string } } }>([
-        `repos/${slug}/commits/${branch}`,
-      ]);
+      type Head = { sha: string; commit: { committer: { date: string } } };
+      let branch = ref.ref ?? meta.default_branch;
+      let headRes = await ghCall<Head>([`repos/${slug}/commits/${branch}`]);
+      // The followed ref can be gone (a branch merged and deleted). Comparing
+      // against a ref that does not exist is a 404 too, which would read as
+      // "rev unknown to the repo". Measure against the default branch instead,
+      // and say so.
+      let refNote = "";
+      if (
+        !headRes.ok &&
+        (headRes.status === 404 || headRes.status === 422) &&
+        branch !== meta.default_branch
+      ) {
+        refNote = ` (followed ref ${branch} not found in ${slug}; measured against ${meta.default_branch})`;
+        branch = meta.default_branch;
+        headRes = await ghCall<Head>([`repos/${slug}/commits/${branch}`]);
+      }
+      const head = headRes.ok ? headRes.data : null;
       const upstreamRev = head?.sha;
       const upstreamDate = head?.commit?.committer?.date?.slice(0, 10);
 
@@ -102,7 +131,7 @@ export const inputDrift = defineVerb({
           locked: ref,
           upstream_rev: upstreamRev,
           upstream_date: upstreamDate,
-          detail: `at ${branch} head`,
+          detail: `at ${branch} head${refNote}`,
         });
         continue;
       }
@@ -111,22 +140,38 @@ export const inputDrift = defineVerb({
       // commits the branch has that the lock doesn't (ordinary staleness), and
       // commits the *lock* has that the branch doesn't — which means the
       // revision was never pushed, and rebuilding elsewhere silently loses it.
-      const cmp = await ghJson<{ ahead_by: number; behind_by: number }>([
+      const res = await ghCall<{ ahead_by: number; behind_by: number }>([
         `repos/${slug}/compare/${ref.rev}...${branch}`,
       ]);
 
-      if (!cmp) {
+      // Only "no such commit" (404/422) says the rev is unknown upstream. A
+      // 5xx, rate limit or dropped connection says nothing about the rev, and
+      // reporting it as LOST would be a false data-loss alarm.
+      if (!res.ok && res.status !== 404 && res.status !== 422) {
+        results.push({
+          name,
+          status: "unknown",
+          locked: ref,
+          upstream_rev: upstreamRev,
+          upstream_date: upstreamDate,
+          detail: `could not compare against ${slug} (${res.status ? `HTTP ${res.status}` : "gh failed"}) — try again${refNote}`,
+        });
+        continue;
+      }
+
+      if (!res.ok) {
         results.push({
           name,
           status: "orphaned",
           locked: ref,
           upstream_rev: upstreamRev,
           upstream_date: upstreamDate,
-          detail: `locked rev ${ref.rev.slice(0, 7)} is unknown to ${slug} — it exists only in a local checkout`,
+          detail: `locked rev ${ref.rev.slice(0, 7)} is unknown to ${slug} — it exists only in a local checkout${refNote}`,
         });
         continue;
       }
 
+      const cmp = res.data;
       if (cmp.behind_by > 0) {
         results.push({
           name,
@@ -134,7 +179,7 @@ export const inputDrift = defineVerb({
           locked: ref,
           upstream_rev: upstreamRev,
           upstream_date: upstreamDate,
-          detail: `locked rev carries ${cmp.behind_by} commit(s) not on ${branch} — unpushed or on a deleted branch`,
+          detail: `locked rev carries ${cmp.behind_by} commit(s) not on ${branch} — unpushed or on a deleted branch${refNote}`,
         });
         continue;
       }
@@ -146,9 +191,9 @@ export const inputDrift = defineVerb({
         upstream_rev: upstreamRev,
         upstream_date: upstreamDate,
         detail:
-          cmp.ahead_by > 0
+          (cmp.ahead_by > 0
             ? `${cmp.ahead_by} commit(s) behind ${branch} (locked ${ref.last_modified_iso ?? "?"}, head ${upstreamDate ?? "?"})`
-            : `at ${branch} head`,
+            : `at ${branch} head`) + refNote,
       });
     }
 
