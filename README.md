@@ -1,7 +1,7 @@
 # flake-verbs
 
 Flake-structure verbs, authored once as typed [verbspec](https://github.com/bounded-systems/verbspec)
-specs and projected to CLI, MCP, Anthropic tool-use and OpenAPI.
+specs and projected to CLI and MCP.
 
 Two questions this answers, both of which used to require reading a flake by hand:
 
