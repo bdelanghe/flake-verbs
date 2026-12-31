@@ -58,6 +58,16 @@ const followed = await readDirectInputs(FOLLOWS);
 expect("follows: hmpkgs resolves via hm", followed.get("hmpkgs")?.rev, "3".repeat(40));
 expect("follows: nixpkgs is root's own", followed.get("nixpkgs")?.rev, "1".repeat(40));
 
+// An input that another input takes by `follows` is used, though only the
+// declarations say so. A follows inside one input is no use of that input.
+const FOLLOWED = new URL("../fixtures/followed", import.meta.url).pathname;
+const byFollows = await inputs.run({ root: FOLLOWED, unusedOnly: false, deep: false });
+const followedInput = (n: string) => byFollows.inputs.find((i) => i.name === n);
+expect("followed: systems is referenced", followedInput("systems")?.verdict, "referenced");
+expect("followed: the reason names the follower", followedInput("systems")?.reason, "followed by utils/systems");
+expect("followed: alone is unused", followedInput("alone")?.verdict, "unused");
+expect("followed: dead is unused", followedInput("dead")?.verdict, "unused");
+
 // An input whose lock entry leads nowhere, or has no `locked` part, is
 // reported as unknown, not left out.
 const UNRESOLVED = new URL("../fixtures/unresolved", import.meta.url).pathname;

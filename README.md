@@ -39,6 +39,9 @@ The scan also follows `_module.args` aliases. A flake that binds
 `synoptic = config._module.args.synoptic-github` uses the input under a
 different word entirely, and missing that is how a live input gets pruned.
 
+An input that another input takes by `follows` counts as `referenced`: deleting
+it breaks the follows. These are read from `flake.lock`.
+
 ### The three verdicts
 
 `referenced` and `unused` mean what they say. `module-import-only` is the
