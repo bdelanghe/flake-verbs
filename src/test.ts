@@ -48,7 +48,7 @@ const TWOSTORE = new URL("../fixtures/twomodules-store", import.meta.url).pathna
 const modulesOf = (...lines: string[]) => importedModules(TWO, TWOSTORE, "dx", lines);
 expect("deep: the second module's option is set", (await modulesOf('"${dx}/alpha.nix"', '"${dx}/beta.nix"')).set, ["programs.beta"]);
 expect("deep: two modules on one line", (await modulesOf('"${dx}/alpha.nix" "${dx}/beta.nix"')).set, ["programs.beta"]);
-expect("deep: none set, all read", await modulesOf('"${dx}/alpha.nix"'), { declared: ["programs.alpha"], set: [], allRead: true });
+expect("deep: none set, all read", await modulesOf('"${dx}/alpha.nix"'), { declared: ["programs.alpha"], set: [], allRead: true, allWait: true });
 expect("deep: a module that cannot be read", (await modulesOf('"${dx}/alpha.nix"', '"${dx}/absent.nix"')).allRead, false);
 
 // A follows path is input names walked from the root, not a node key:
@@ -106,20 +106,37 @@ expect("unportable count", drift.summary.unportable, 1);
 // github inputs must not be called unportable, whatever the network said
 expect("used not unportable", statusOf("used") === "unportable", false);
 
-// input-drift against a fixture's stand-in `gh` (fixtures/<x>/bin/gh), so the
-// upstream answers are fixed and the run stays offline. A child process,
-// because Bun.spawn does not see PATH changes made at runtime.
-async function driftWithFakeGh(root: string) {
-  const mod = new URL("./verbs/input-drift.ts", import.meta.url).pathname;
-  const code = `const { inputDrift } = await import(${JSON.stringify(mod)});
-    console.log(JSON.stringify(await inputDrift.run({ root: ${JSON.stringify(root)}, problemsOnly: false })));`;
+// A verb against a fixture's stand-in `gh` or `nix` (fixtures/<x>/bin), so the
+// answers are fixed and the run stays offline. A child process, because
+// Bun.spawn does not see PATH changes made at runtime.
+async function runWithFakes(file: string, verb: string, input: { root: string }): Promise<unknown> {
+  const { root } = input;
+  const mod = new URL(file, import.meta.url).pathname;
+  const code = `const { ${verb} } = await import(${JSON.stringify(mod)});
+    console.log(JSON.stringify(await ${verb}.run(${JSON.stringify(input)})));`;
   const proc = Bun.spawn([process.execPath, "-e", code], {
     stdout: "pipe",
     env: { ...process.env, PATH: `${root}/bin:${process.env.PATH}` },
   });
   const [text] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-  return JSON.parse(text) as Awaited<ReturnType<typeof inputDrift.run>>;
+  return JSON.parse(text);
 }
+const driftWithFakeGh = async (root: string) =>
+  (await runWithFakes("./verbs/input-drift.ts", "inputDrift", { root, problemsOnly: false } as { root: string })) as
+    Awaited<ReturnType<typeof inputDrift.run>>;
+
+// --deep: an option that nobody sets makes a module unused only when the module
+// waits for it. One that acts anyway, is on by default, or imports another
+// module stays open.
+const ACTS = new URL("../fixtures/actsalone", import.meta.url).pathname;
+const alone = (await runWithFakes("./verbs/inputs.ts", "inputs", { root: ACTS, unusedOnly: false, deep: true } as { root: string })) as
+  Awaited<ReturnType<typeof inputs.run>>;
+expect("deep: only the module that waits is unused", alone.inputs.map((i) => [i.name, i.verdict]), [
+  ["acts", "module-import-only"],
+  ["starts", "module-import-only"],
+  ["pulls", "module-import-only"],
+  ["waits", "unused"],
+]);
 
 // A lock that follows a release branch is compared against that branch, not
 // the default one — release-branch backports are not "unpushed commits".

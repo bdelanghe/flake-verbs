@@ -59,8 +59,10 @@ DEAD dx-compose          github:bdelanghe/dx-compose
      imports a module declaring programs.devcontainers-cli, which nothing in this flake sets
 ```
 
-Where it can't resolve a namespace it stays `module-import-only` rather than
-guessing. A false `unused` is the expensive mistake — it deletes a working
+It says so only when the module plainly waits for its option: nothing in it
+beside `options` and `config`, an `enable` that is off by default, and a
+`config` that is one `mkIf` on it. A module that may act by itself, or whose
+namespace it can't resolve, stays `module-import-only` rather than a guess. A false `unused` is the expensive mistake — it deletes a working
 input — so every step degrades toward "a human should look".
 
 ## `input-drift` — the one that pays for itself

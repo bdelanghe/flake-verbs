@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stand-in for `nix flake archive --json`: every input lies in actsalone-store.
+store="$(cd "$(dirname "$0")/../../actsalone-store" && pwd)"
+echo "{\"inputs\":{\"acts\":{\"path\":\"$store\"},\"starts\":{\"path\":\"$store\"},\"pulls\":{\"path\":\"$store\"},\"waits\":{\"path\":\"$store\"}}}"

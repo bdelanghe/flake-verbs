@@ -102,9 +102,11 @@ export const inputs = defineVerb({
         if (modules.set.length > 0) {
           verdict = "referenced";
           reason = `module's ${modules.set.join(", ")} options are set here`;
-        } else if (declares && modules.allRead) {
+        } else if (declares && modules.allRead && modules.allWait) {
           verdict = "unused";
           reason = `imports a module declaring ${declares}, which nothing in this flake sets`;
+        } else if (declares && modules.allRead) {
+          reason = `nothing in this flake sets ${declares}, but the module may act without it`;
         }
       }
 
