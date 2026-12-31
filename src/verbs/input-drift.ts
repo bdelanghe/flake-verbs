@@ -83,7 +83,10 @@ export const inputDrift = defineVerb({
           name,
           status: "unknown",
           locked: ref,
-          detail: `${ref.type} input — not checked`,
+          detail:
+            ref.source === "unresolved"
+              ? "flake.lock does not say what this resolved to — not checked"
+              : `${ref.type} input — not checked`,
         });
         continue;
       }

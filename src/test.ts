@@ -58,6 +58,13 @@ const followed = await readDirectInputs(FOLLOWS);
 expect("follows: hmpkgs resolves via hm", followed.get("hmpkgs")?.rev, "3".repeat(40));
 expect("follows: nixpkgs is root's own", followed.get("nixpkgs")?.rev, "1".repeat(40));
 
+// An input whose lock entry leads nowhere, or has no `locked` part, is
+// reported as unknown, not left out.
+const UNRESOLVED = new URL("../fixtures/unresolved", import.meta.url).pathname;
+const unresolved = await inputDrift.run({ root: UNRESOLVED, problemsOnly: false });
+expect("unresolved: both are reported", unresolved.inputs.map((i) => [i.name, i.status]), [["nowhere", "unknown"], ["nolock", "unknown"]]);
+expect("unresolved: both are counted", [unresolved.summary.total, unresolved.summary.unknown], [2, 2]);
+
 // Dotted declarations (`inputs.x.url = …`, `inputs.x.inputs.y.follows = …`)
 // are declarations too — they must not count as uses.
 const DOTTED = new URL("../fixtures/dotted", import.meta.url).pathname;
