@@ -75,6 +75,13 @@ const bodyuseVerdict = (n: string) => bodyuse.inputs.find((i) => i.name === n)?.
 expect("body use: parts is referenced", bodyuseVerdict("parts"), "referenced");
 expect("body use: dead is unused", bodyuseVerdict("dead"), "unused");
 
+// `inputs."name"` is a use; the same name in an ordinary string is not.
+const QUOTED = new URL("../fixtures/quotedname", import.meta.url).pathname;
+const quoted = await inputs.run({ root: QUOTED, unusedOnly: false, deep: false });
+const quotedVerdict = (n: string) => quoted.inputs.find((i) => i.name === n)?.verdict;
+expect("quoted name: parts is referenced", quotedVerdict("parts"), "referenced");
+expect("quoted name: dead is unused", quotedVerdict("dead"), "unused");
+
 const drift = await inputDrift.run({ root: ROOT, problemsOnly: false });
 const statusOf = (n: string) => drift.inputs.find((i) => i.name === n)?.status;
 expect("local is unportable", statusOf("local"), "unportable");
