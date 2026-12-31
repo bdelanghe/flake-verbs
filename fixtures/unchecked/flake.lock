@@ -1,0 +1,9 @@
+{
+  "nodes": {
+    "root": { "inputs": { "lib": "lib", "archive": "archive" } },
+    "lib": { "locked": { "type": "github", "owner": "o", "repo": "lib", "rev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "lastModified": 1755000000 } },
+    "archive": { "locked": { "type": "tarball", "url": "https://example.org/archive.tar.gz", "lastModified": 1755000000 } }
+  },
+  "root": "root",
+  "version": 7
+}

@@ -78,7 +78,10 @@ input — so every step degrades toward "a human should look".
   commit, but not on the branch the input is measured against: it is on another
   branch, or on one since deleted, or the branch was rewritten.
 
-Both exit non-zero, so this gates CI. `behind` does not.
+Both exit non-zero, so this gates CI. `behind` does not. A `github:` input that
+could not be checked (`gh` missing or not signed in, no access, a server error)
+is `unknown`, gets a warning and exits non-zero too: a CI job needs a signed-in
+`gh`, for example through `GH_TOKEN`.
 
 Upstream queries go through `gh api`, so private inputs resolve without this
 tool ever handling a token.
@@ -101,6 +104,7 @@ The lock had recorded both facts the whole time. Nothing could ask it.
 - `--deep` recognises the `cfg = config.<ns>` and `options.<ns>` idioms. A
   module written some other way falls back to `module-import-only`.
 - `input-drift` only checks `github:` inputs against their upstream. `git:` and
-  `tarball:` inputs report `unknown` rather than a wrong answer.
+  `tarball:` inputs report `unknown` rather than a wrong answer, and do not
+  change the exit code.
 - Only *direct* inputs are examined. A transitive input is someone else's
   choice, to audit in their own repo.

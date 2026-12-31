@@ -146,5 +146,16 @@ const other = await driftWithFakeGh(new URL("../fixtures/otherbranch", import.me
 expect("on another branch: orphaned", other.inputs[0]?.status, "orphaned");
 expect("on another branch: the detail says GitHub has it", other.inputs[0]?.detail.includes("2 commit(s) not on main — GitHub has the commit"), true);
 
+// A `gh` that is not signed in checks nothing: that must not pass, and each
+// GitHub input is named. A tarball is never checked, so it is no failure.
+const asked = { root: "", problemsOnly: false };
+const un = await driftWithFakeGh(new URL("../fixtures/unchecked", import.meta.url).pathname);
+expect("unchecked: both are unknown", un.summary.unknown, 2);
+expect("unchecked: exits non-zero", inputDrift.exitCode?.(un, asked), 1);
+expect("unchecked: warns about the GitHub input only", inputDrift.warnings?.(un, asked).map((w) => w.split(":")[0]), ["lib"]);
+const tarballOnly = { ...un, inputs: un.inputs.filter((i) => i.name === "archive") };
+expect("unchecked: a tarball alone passes", inputDrift.exitCode?.(tarballOnly, asked), 0);
+expect("behind still passes", inputDrift.exitCode?.(rel, asked), 0);
+
 console.log(fails ? `\n${fails} FAILED` : "\nall verb fixtures pass");
 process.exit(fails ? 1 : 0);

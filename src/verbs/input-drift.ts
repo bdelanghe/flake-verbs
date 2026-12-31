@@ -49,6 +49,13 @@ async function ghCall<T>(
   }
 }
 
+/**
+ * A GitHub input that should have been checked and was not: `gh` missing or not
+ * signed in, no access, a server error. Other types are never checked, so their
+ * `unknown` is no failure.
+ */
+const isUnchecked = (i: InputDrift) => i.status === "unknown" && i.locked.type === "github";
+
 export const inputDrift = defineVerb({
   id: "input-drift",
   summary: "How far each locked input has drifted from its upstream, and which are unrecoverable",
@@ -216,12 +223,16 @@ export const inputDrift = defineVerb({
     };
   },
 
-  /** Orphaned and unportable are the two that cost you a machine rebuild. */
-  exitCode: (o) => (o.summary.orphaned > 0 || o.summary.unportable > 0 ? 1 : 0),
+  /**
+   * Orphaned and unportable are the two that cost you a machine rebuild. A
+   * GitHub input that got no answer may be either, so it does not pass.
+   */
+  exitCode: (o) =>
+    o.summary.orphaned > 0 || o.summary.unportable > 0 || o.inputs.some(isUnchecked) ? 1 : 0,
 
   warnings: (o) =>
     o.inputs
-      .filter((i) => i.status === "orphaned")
+      .filter((i) => i.status === "orphaned" || isUnchecked(i))
       .map((i) => `${i.name}: ${i.detail}`),
 
   render: (o) => {

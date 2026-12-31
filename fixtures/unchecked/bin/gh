@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stand-in for a `gh` that is not signed in: no call gets an answer.
+echo "To get started with GitHub CLI, please run:  gh auth login" >&2
+exit 4
