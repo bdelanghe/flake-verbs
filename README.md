@@ -83,7 +83,8 @@ input — so every step degrades toward "a human should look".
 Both exit non-zero, so this gates CI. `behind` does not. A `github:` input that
 could not be checked (`gh` missing or not signed in, no access, a server error)
 is `unknown`, gets a warning and exits non-zero too: a CI job needs a signed-in
-`gh`, for example through `GH_TOKEN`.
+`gh`, for example through `GH_TOKEN`. An input that `flake.lock` does not
+resolve is treated the same way.
 
 Upstream queries go through `gh api`, so private inputs resolve without this
 tool ever handling a token.

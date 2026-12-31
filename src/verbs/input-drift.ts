@@ -51,10 +51,12 @@ async function ghCall<T>(
 
 /**
  * A GitHub input that should have been checked and was not: `gh` missing or not
- * signed in, no access, a server error. Other types are never checked, so their
- * `unknown` is no failure.
+ * signed in, no access, a server error. An input that flake.lock does not
+ * resolve counts too, since it may be one. Other types are never checked, so
+ * their `unknown` is no failure.
  */
-const isUnchecked = (i: InputDrift) => i.status === "unknown" && i.locked.type === "github";
+const isUnchecked = (i: InputDrift) =>
+  i.status === "unknown" && (i.locked.type === "github" || i.locked.source === "unresolved");
 
 export const inputDrift = defineVerb({
   id: "input-drift",

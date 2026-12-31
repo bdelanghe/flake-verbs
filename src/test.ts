@@ -172,6 +172,7 @@ expect("unchecked: exits non-zero", inputDrift.exitCode?.(un, asked), 1);
 expect("unchecked: warns about the GitHub input only", inputDrift.warnings?.(un, asked).map((w) => w.split(":")[0]), ["lib"]);
 const tarballOnly = { ...un, inputs: un.inputs.filter((i) => i.name === "archive") };
 expect("unchecked: a tarball alone passes", inputDrift.exitCode?.(tarballOnly, asked), 0);
+expect("unresolved: exits non-zero", inputDrift.exitCode?.(unresolved, asked), 1);
 expect("behind still passes", inputDrift.exitCode?.(rel, asked), 0);
 
 console.log(fails ? `\n${fails} FAILED` : "\nall verb fixtures pass");
