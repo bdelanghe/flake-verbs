@@ -9,7 +9,7 @@
  */
 import { inputs } from "./verbs/inputs.ts";
 import { inputDrift } from "./verbs/input-drift.ts";
-import { namespaceIsSet } from "./deep.ts";
+import { importedModules, namespaceIsSet } from "./deep.ts";
 
 import { readDirectInputs } from "./lock.ts";
 
@@ -41,6 +41,15 @@ const INFLAKE = new URL("../fixtures/deepinflake", import.meta.url).pathname;
 expect("deep: option set in flake.nix counts", await namespaceIsSet(INFLAKE, "programs.devcontainers-cli"), true);
 // …but the `"${dx}/…"` import line itself is not a setting of `programs.dx`.
 expect("deep: import line is not a setting", await namespaceIsSet(INFLAKE, "programs.dx"), false);
+// One input, several imported modules: every one is looked at, on one line or
+// more, and one that cannot be read leaves the question open.
+const TWO = new URL("../fixtures/twomodules", import.meta.url).pathname;
+const TWOSTORE = new URL("../fixtures/twomodules-store", import.meta.url).pathname;
+const modulesOf = (...lines: string[]) => importedModules(TWO, TWOSTORE, "dx", lines);
+expect("deep: the second module's option is set", (await modulesOf('"${dx}/alpha.nix"', '"${dx}/beta.nix"')).set, ["programs.beta"]);
+expect("deep: two modules on one line", (await modulesOf('"${dx}/alpha.nix" "${dx}/beta.nix"')).set, ["programs.beta"]);
+expect("deep: none set, all read", await modulesOf('"${dx}/alpha.nix"'), { declared: ["programs.alpha"], set: [], allRead: true });
+expect("deep: a module that cannot be read", (await modulesOf('"${dx}/alpha.nix"', '"${dx}/absent.nix"')).allRead, false);
 
 // A follows path is input names walked from the root, not a node key:
 // ["hm", "nixpkgs"] lands on hm's nixpkgs (node `nixpkgs_2`), not root's.
