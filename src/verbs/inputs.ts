@@ -3,7 +3,7 @@ import { defineVerb } from "@bounded-systems/verbspec";
 import { FlakeInput, SCHEMA_VERSION, versioned } from "../nouns.ts";
 import { readDirectInputs } from "../lock.ts";
 import { scanConsumers } from "../consumers.ts";
-import { declaredNamespace, importedSubpath, inputStorePaths, namespaceIsSet } from "../deep.ts";
+import { importedModules, inputStorePaths } from "../deep.ts";
 
 const Output = versioned({
   root: z.string(),
@@ -81,18 +81,15 @@ export const inputs = defineVerb({
       let declares: string | undefined;
 
       const store = storePaths.get(name);
-      const sub = found.map((c) => importedSubpath(name, c.text)).find(Boolean);
-      if (store && sub) {
-        declares = await declaredNamespace(store, sub);
-        if (declares) {
-          const enabled = await namespaceIsSet(root, declares);
-          if (!enabled) {
-            verdict = "unused";
-            reason = `imports a module declaring ${declares}, which nothing in this flake sets`;
-          } else {
-            verdict = "referenced";
-            reason = `module's ${declares} options are set here`;
-          }
+      if (store) {
+        const modules = await importedModules(root, store, name, found.map((c) => c.text));
+        if (modules.declared.length > 0) declares = modules.declared.join(", ");
+        if (modules.set.length > 0) {
+          verdict = "referenced";
+          reason = `module's ${modules.set.join(", ")} options are set here`;
+        } else if (declares && modules.allRead) {
+          verdict = "unused";
+          reason = `imports a module declaring ${declares}, which nothing in this flake sets`;
         }
       }
 

@@ -69,10 +69,11 @@ input — so every step degrades toward "a human should look".
   authoring machine makes the flake unevaluable anywhere else. This is a
   bootstrap dead-end that stays completely invisible until you try to build on
   a second machine.
-- **`orphaned`** — the locked revision carries commits that are not on the
-  remote's default branch, or the remote has never heard of it. The commit
-  exists only in a local checkout: unpushed work that a machine rebuild
-  discards silently.
+- **`orphaned`** — one of two things, and the detail says which. The remote has
+  never heard of the locked revision: it exists only in a local checkout,
+  unpushed work that a machine rebuild discards silently. Or GitHub has the
+  commit, but not on the branch the input is measured against: it is on another
+  branch, or on one since deleted, or the branch was rewritten.
 
 Both exit non-zero, so this gates CI. `behind` does not.
 

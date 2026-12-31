@@ -99,8 +99,9 @@ export async function readDirectInputs(root: string): Promise<Map<string, Locked
   for (const [name, ref] of Object.entries(rootNode.inputs)) {
     const key = Array.isArray(ref) ? resolve(ref) : ref;
     const node = key === undefined ? undefined : lock.nodes[key];
-    if (!node?.locked) continue;
-    out.set(name, describe(node.locked, node.original));
+    // An input the lock does not resolve is still an input: report it, so it is
+    // counted and drift calls it unknown, rather than leaving it out.
+    out.set(name, node?.locked ? describe(node.locked, node.original) : { type: "other", source: "unresolved" });
   }
   return out;
 }

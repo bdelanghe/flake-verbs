@@ -37,11 +37,10 @@ export async function inputStorePaths(root: string): Promise<Map<string, string>
   return out;
 }
 
-/** The `"${input}/sub/path"` fragment from a module-import line, if present. */
-export function importedSubpath(name: string, text: string): string | undefined {
+/** Every `"${input}/sub/path"` fragment on a module-import line. */
+export function importedSubpaths(name: string, text: string): string[] {
   const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const m = text.match(new RegExp(`"\\$\\{${esc}\\}/([^"]+)"`));
-  return m?.[1];
+  return [...text.matchAll(new RegExp(`"\\$\\{${esc}\\}/([^"]+)"`, "g"))].map((m) => m[1]);
 }
 
 /** The option namespace a module declares, e.g. `programs.devcontainers-cli`. */
@@ -83,4 +82,31 @@ export async function namespaceIsSet(root: string, namespace: string): Promise<b
   return (consumers.get(leaf) ?? []).some(
     (c) => c.file !== "flake.nix" || !c.text.includes(`\${${leaf}}`),
   );
+}
+
+/**
+ * What the module-import lines of one input bring in, over ALL of them: the
+ * namespaces declared, those set in this repo, and whether every import could
+ * be read. Only when it could, and none is set, is the input unused.
+ */
+export async function importedModules(
+  root: string,
+  storePath: string,
+  name: string,
+  importLines: string[],
+): Promise<{ declared: string[]; set: string[]; allRead: boolean }> {
+  const declared = new Set<string>();
+  let allRead = true;
+  for (const line of importLines) {
+    const subpaths = importedSubpaths(name, line);
+    if (subpaths.length === 0) allRead = false;
+    for (const sub of subpaths) {
+      const namespace = await declaredNamespace(storePath, sub);
+      if (namespace) declared.add(namespace);
+      else allRead = false;
+    }
+  }
+  const set: string[] = [];
+  for (const namespace of declared) if (await namespaceIsSet(root, namespace)) set.push(namespace);
+  return { declared: [...declared], set, allRead };
 }

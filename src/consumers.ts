@@ -96,8 +96,10 @@ function sanitize(line: string): string {
     out += c;
   }
 
-  // String bodies become blanks; `${...}` inside them is preserved.
-  out = out.replace(/"([^"\\]|\\.)*"/g, (m) => {
+  // String bodies become blanks; `${...}` inside them is preserved, and so is
+  // the quoted name in `inputs."name"`, which is an attribute, not text.
+  out = out.replace(/"([^"\\]|\\.)*"/g, (m: string, _last: string, at: number, whole: string) => {
+    if (/(?<![\w-])inputs\s*\.\s*$/.test(whole.slice(0, at))) return m;
     let kept = '"';
     let i = 1;
     while (i < m.length - 1) {

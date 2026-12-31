@@ -81,8 +81,10 @@ export type FlakeInput = z.infer<typeof FlakeInput>;
 
 /**
  * `orphaned` is the finding worth building this for: the locked revision is not
- * reachable on the remote's default branch. That means the commit exists only
- * in a local checkout — unpushed work that a machine rebuild silently discards.
+ * reachable on the branch it is measured against. Either the remote does not
+ * know the commit, so it exists only in a local checkout — unpushed work that a
+ * machine rebuild silently discards — or it is there, but on another branch, or
+ * on one since deleted, or the branch was rewritten.
  */
 export const DriftStatus = z.enum(["current", "behind", "orphaned", "unportable", "unknown"]);
 export type DriftStatus = z.infer<typeof DriftStatus>;

@@ -1,0 +1,8 @@
+{
+  "nodes": {
+    "root": { "inputs": { "nowhere": ["nolock", "absent"], "nolock": "nolock" } },
+    "nolock": { "original": { "type": "github", "owner": "o", "repo": "nolock" } }
+  },
+  "root": "root",
+  "version": 7
+}
