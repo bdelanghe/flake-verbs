@@ -48,7 +48,7 @@ const TWOSTORE = new URL("../fixtures/twomodules-store", import.meta.url).pathna
 const modulesOf = (...lines: string[]) => importedModules(TWO, TWOSTORE, "dx", lines);
 expect("deep: the second module's option is set", (await modulesOf('"${dx}/alpha.nix"', '"${dx}/beta.nix"')).set, ["programs.beta"]);
 expect("deep: two modules on one line", (await modulesOf('"${dx}/alpha.nix" "${dx}/beta.nix"')).set, ["programs.beta"]);
-expect("deep: none set, all read", await modulesOf('"${dx}/alpha.nix"'), { declared: ["programs.alpha"], set: [], allRead: true });
+expect("deep: none set, all read", await modulesOf('"${dx}/alpha.nix"'), { declared: ["programs.alpha"], set: [], allRead: true, allWait: true });
 expect("deep: a module that cannot be read", (await modulesOf('"${dx}/alpha.nix"', '"${dx}/absent.nix"')).allRead, false);
 
 // A follows path is input names walked from the root, not a node key:
@@ -57,6 +57,16 @@ const FOLLOWS = new URL("../fixtures/follows", import.meta.url).pathname;
 const followed = await readDirectInputs(FOLLOWS);
 expect("follows: hmpkgs resolves via hm", followed.get("hmpkgs")?.rev, "3".repeat(40));
 expect("follows: nixpkgs is root's own", followed.get("nixpkgs")?.rev, "1".repeat(40));
+
+// An input that another input takes by `follows` is used, though only the
+// declarations say so. A follows inside one input is no use of that input.
+const FOLLOWED = new URL("../fixtures/followed", import.meta.url).pathname;
+const byFollows = await inputs.run({ root: FOLLOWED, unusedOnly: false, deep: false });
+const followedInput = (n: string) => byFollows.inputs.find((i) => i.name === n);
+expect("followed: systems is referenced", followedInput("systems")?.verdict, "referenced");
+expect("followed: the reason names the follower", followedInput("systems")?.reason, "followed by utils/systems");
+expect("followed: alone is unused", followedInput("alone")?.verdict, "unused");
+expect("followed: dead is unused", followedInput("dead")?.verdict, "unused");
 
 // An input whose lock entry leads nowhere, or has no `locked` part, is
 // reported as unknown, not left out.
@@ -96,20 +106,37 @@ expect("unportable count", drift.summary.unportable, 1);
 // github inputs must not be called unportable, whatever the network said
 expect("used not unportable", statusOf("used") === "unportable", false);
 
-// input-drift against a fixture's stand-in `gh` (fixtures/<x>/bin/gh), so the
-// upstream answers are fixed and the run stays offline. A child process,
-// because Bun.spawn does not see PATH changes made at runtime.
-async function driftWithFakeGh(root: string) {
-  const mod = new URL("./verbs/input-drift.ts", import.meta.url).pathname;
-  const code = `const { inputDrift } = await import(${JSON.stringify(mod)});
-    console.log(JSON.stringify(await inputDrift.run({ root: ${JSON.stringify(root)}, problemsOnly: false })));`;
+// A verb against a fixture's stand-in `gh` or `nix` (fixtures/<x>/bin), so the
+// answers are fixed and the run stays offline. A child process, because
+// Bun.spawn does not see PATH changes made at runtime.
+async function runWithFakes(file: string, verb: string, input: { root: string }): Promise<unknown> {
+  const { root } = input;
+  const mod = new URL(file, import.meta.url).pathname;
+  const code = `const { ${verb} } = await import(${JSON.stringify(mod)});
+    console.log(JSON.stringify(await ${verb}.run(${JSON.stringify(input)})));`;
   const proc = Bun.spawn([process.execPath, "-e", code], {
     stdout: "pipe",
     env: { ...process.env, PATH: `${root}/bin:${process.env.PATH}` },
   });
   const [text] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-  return JSON.parse(text) as Awaited<ReturnType<typeof inputDrift.run>>;
+  return JSON.parse(text);
 }
+const driftWithFakeGh = async (root: string) =>
+  (await runWithFakes("./verbs/input-drift.ts", "inputDrift", { root, problemsOnly: false } as { root: string })) as
+    Awaited<ReturnType<typeof inputDrift.run>>;
+
+// --deep: an option that nobody sets makes a module unused only when the module
+// waits for it. One that acts anyway, is on by default, or imports another
+// module stays open.
+const ACTS = new URL("../fixtures/actsalone", import.meta.url).pathname;
+const alone = (await runWithFakes("./verbs/inputs.ts", "inputs", { root: ACTS, unusedOnly: false, deep: true } as { root: string })) as
+  Awaited<ReturnType<typeof inputs.run>>;
+expect("deep: only the module that waits is unused", alone.inputs.map((i) => [i.name, i.verdict]), [
+  ["acts", "module-import-only"],
+  ["starts", "module-import-only"],
+  ["pulls", "module-import-only"],
+  ["waits", "unused"],
+]);
 
 // A lock that follows a release branch is compared against that branch, not
 // the default one — release-branch backports are not "unpushed commits".
@@ -135,6 +162,18 @@ expect("compare 404: still orphaned", cfStatus("gone"), "orphaned");
 const other = await driftWithFakeGh(new URL("../fixtures/otherbranch", import.meta.url).pathname);
 expect("on another branch: orphaned", other.inputs[0]?.status, "orphaned");
 expect("on another branch: the detail says GitHub has it", other.inputs[0]?.detail.includes("2 commit(s) not on main — GitHub has the commit"), true);
+
+// A `gh` that is not signed in checks nothing: that must not pass, and each
+// GitHub input is named. A tarball is never checked, so it is no failure.
+const asked = { root: "", problemsOnly: false };
+const un = await driftWithFakeGh(new URL("../fixtures/unchecked", import.meta.url).pathname);
+expect("unchecked: both are unknown", un.summary.unknown, 2);
+expect("unchecked: exits non-zero", inputDrift.exitCode?.(un, asked), 1);
+expect("unchecked: warns about the GitHub input only", inputDrift.warnings?.(un, asked).map((w) => w.split(":")[0]), ["lib"]);
+const tarballOnly = { ...un, inputs: un.inputs.filter((i) => i.name === "archive") };
+expect("unchecked: a tarball alone passes", inputDrift.exitCode?.(tarballOnly, asked), 0);
+expect("unresolved: exits non-zero", inputDrift.exitCode?.(unresolved, asked), 1);
+expect("behind still passes", inputDrift.exitCode?.(rel, asked), 0);
 
 console.log(fails ? `\n${fails} FAILED` : "\nall verb fixtures pass");
 process.exit(fails ? 1 : 0);

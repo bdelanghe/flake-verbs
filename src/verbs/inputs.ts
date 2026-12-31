@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { defineVerb } from "@bounded-systems/verbspec";
 import { FlakeInput, SCHEMA_VERSION, versioned } from "../nouns.ts";
-import { readDirectInputs } from "../lock.ts";
+import { readDirectInputs, readFollowers } from "../lock.ts";
 import { scanConsumers } from "../consumers.ts";
 import { importedModules, inputStorePaths } from "../deep.ts";
 
@@ -34,11 +34,12 @@ export const inputs = defineVerb({
     const locked = await readDirectInputs(root);
     const names = [...locked.keys()];
     const { consumers } = await scanConsumers(root, names);
+    const followers = await readFollowers(root);
 
     // Only pay for the store-path resolution if something actually needs it.
     const moduleOnly = names.filter((n) => {
       const c = consumers.get(n) ?? [];
-      return c.length > 0 && c.every((x) => x.via === "module-import");
+      return c.length > 0 && !followers.has(n) && c.every((x) => x.via === "module-import");
     });
     const storePaths =
       deep && moduleOnly.length > 0 ? await inputStorePaths(root) : new Map<string, string>();
@@ -48,6 +49,20 @@ export const inputs = defineVerb({
     for (const name of names) {
       const found = consumers.get(name) ?? [];
       const ref = locked.get(name)!;
+      const followedBy = followers.get(name);
+
+      // The scan skips the declarations, and a follows is written there. Another
+      // input that takes this one by follows breaks when this one is deleted.
+      if (followedBy && found.every((c) => c.via === "module-import")) {
+        results.push({
+          name,
+          locked: ref,
+          consumers: found,
+          verdict: "referenced",
+          reason: `followed by ${followedBy.join(", ")}`,
+        });
+        continue;
+      }
 
       if (found.length === 0) {
         results.push({
@@ -87,9 +102,11 @@ export const inputs = defineVerb({
         if (modules.set.length > 0) {
           verdict = "referenced";
           reason = `module's ${modules.set.join(", ")} options are set here`;
-        } else if (declares && modules.allRead) {
+        } else if (declares && modules.allRead && modules.allWait) {
           verdict = "unused";
           reason = `imports a module declaring ${declares}, which nothing in this flake sets`;
+        } else if (declares && modules.allRead) {
+          reason = `nothing in this flake sets ${declares}, but the module may act without it`;
         }
       }
 

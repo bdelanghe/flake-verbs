@@ -1,0 +1,11 @@
+{
+  "nodes": {
+    "root": { "inputs": { "acts": "acts", "starts": "starts", "pulls": "pulls", "waits": "waits" } },
+    "acts": { "locked": { "type": "github", "owner": "o", "repo": "acts", "rev": "1111111111111111111111111111111111111111", "lastModified": 1755000000 } },
+    "starts": { "locked": { "type": "github", "owner": "o", "repo": "starts", "rev": "2222222222222222222222222222222222222222", "lastModified": 1755000000 } },
+    "pulls": { "locked": { "type": "github", "owner": "o", "repo": "pulls", "rev": "3333333333333333333333333333333333333333", "lastModified": 1755000000 } },
+    "waits": { "locked": { "type": "github", "owner": "o", "repo": "waits", "rev": "4444444444444444444444444444444444444444", "lastModified": 1755000000 } }
+  },
+  "root": "root",
+  "version": 7
+}

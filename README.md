@@ -39,6 +39,9 @@ The scan also follows `_module.args` aliases. A flake that binds
 `synoptic = config._module.args.synoptic-github` uses the input under a
 different word entirely, and missing that is how a live input gets pruned.
 
+An input that another input takes by `follows` counts as `referenced`: deleting
+it breaks the follows. These are read from `flake.lock`.
+
 ### The three verdicts
 
 `referenced` and `unused` mean what they say. `module-import-only` is the
@@ -56,8 +59,10 @@ DEAD dx-compose          github:bdelanghe/dx-compose
      imports a module declaring programs.devcontainers-cli, which nothing in this flake sets
 ```
 
-Where it can't resolve a namespace it stays `module-import-only` rather than
-guessing. A false `unused` is the expensive mistake — it deletes a working
+It says so only when the module plainly waits for its option: nothing in it
+beside `options` and `config`, an `enable` that is off by default, and a
+`config` that is one `mkIf` on it. A module that may act by itself, or whose
+namespace it can't resolve, stays `module-import-only` rather than a guess. A false `unused` is the expensive mistake — it deletes a working
 input — so every step degrades toward "a human should look".
 
 ## `input-drift` — the one that pays for itself
@@ -75,7 +80,11 @@ input — so every step degrades toward "a human should look".
   commit, but not on the branch the input is measured against: it is on another
   branch, or on one since deleted, or the branch was rewritten.
 
-Both exit non-zero, so this gates CI. `behind` does not.
+Both exit non-zero, so this gates CI. `behind` does not. A `github:` input that
+could not be checked (`gh` missing or not signed in, no access, a server error)
+is `unknown`, gets a warning and exits non-zero too: a CI job needs a signed-in
+`gh`, for example through `GH_TOKEN`. An input that `flake.lock` does not
+resolve is treated the same way.
 
 Upstream queries go through `gh api`, so private inputs resolve without this
 tool ever handling a token.
@@ -98,6 +107,7 @@ The lock had recorded both facts the whole time. Nothing could ask it.
 - `--deep` recognises the `cfg = config.<ns>` and `options.<ns>` idioms. A
   module written some other way falls back to `module-import-only`.
 - `input-drift` only checks `github:` inputs against their upstream. `git:` and
-  `tarball:` inputs report `unknown` rather than a wrong answer.
+  `tarball:` inputs report `unknown` rather than a wrong answer, and do not
+  change the exit code.
 - Only *direct* inputs are examined. A transitive input is someone else's
   choice, to audit in their own repo.

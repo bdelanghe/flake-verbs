@@ -1,0 +1,13 @@
+{
+  "nodes": {
+    "root": { "inputs": { "utils": "utils", "systems": "systems", "alone": "alone", "dead": "dead" } },
+    "utils": { "inputs": { "systems": ["systems"] }, "locked": { "type": "github", "owner": "o", "repo": "utils", "rev": "1111111111111111111111111111111111111111", "lastModified": 1755000000 } },
+    "systems": { "locked": { "type": "github", "owner": "o", "repo": "systems", "rev": "2222222222222222222222222222222222222222", "lastModified": 1755000000 } },
+    "alone": { "inputs": { "lib": "lib", "tool": "tool" }, "locked": { "type": "github", "owner": "o", "repo": "alone", "rev": "3333333333333333333333333333333333333333", "lastModified": 1755000000 } },
+    "lib": { "locked": { "type": "github", "owner": "o", "repo": "lib", "rev": "4444444444444444444444444444444444444444", "lastModified": 1755000000 } },
+    "tool": { "inputs": { "lib": ["alone", "lib"] }, "locked": { "type": "github", "owner": "o", "repo": "tool", "rev": "5555555555555555555555555555555555555555", "lastModified": 1755000000 } },
+    "dead": { "locked": { "type": "github", "owner": "o", "repo": "dead", "rev": "6666666666666666666666666666666666666666", "lastModified": 1755000000 } }
+  },
+  "root": "root",
+  "version": 7
+}
