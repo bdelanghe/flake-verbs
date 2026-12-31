@@ -141,8 +141,8 @@ export const inputDrift = defineVerb({
 
       // `compare/<locked>...<branch>` separates the two ways a lock can differ:
       // commits the branch has that the lock doesn't (ordinary staleness), and
-      // commits the *lock* has that the branch doesn't — which means the
-      // revision was never pushed, and rebuilding elsewhere silently loses it.
+      // commits the *lock* has that the branch doesn't. An answer at all means
+      // GitHub has the revision; one that was never pushed is a 404.
       const res = await ghCall<{ ahead_by: number; behind_by: number }>([
         `repos/${slug}/compare/${ref.rev}...${branch}`,
       ]);
@@ -182,7 +182,7 @@ export const inputDrift = defineVerb({
           locked: ref,
           upstream_rev: upstreamRev,
           upstream_date: upstreamDate,
-          detail: `locked rev carries ${cmp.behind_by} commit(s) not on ${branch} — unpushed or on a deleted branch${refNote}`,
+          detail: `locked rev carries ${cmp.behind_by} commit(s) not on ${branch} — GitHub has the commit, but not on that branch${refNote}`,
         });
         continue;
       }

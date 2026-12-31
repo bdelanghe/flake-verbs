@@ -1,0 +1,8 @@
+{
+  "nodes": {
+    "root": { "inputs": { "pushed": "pushed" } },
+    "pushed": { "locked": { "type": "github", "owner": "o", "repo": "pushed", "rev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "lastModified": 1755000000 } }
+  },
+  "root": "root",
+  "version": 7
+}

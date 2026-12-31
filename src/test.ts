@@ -130,5 +130,11 @@ const cfStatus = (n: string) => cf.inputs.find((i) => i.name === n)?.status;
 expect("compare 5xx: unknown, not orphaned", cfStatus("flaky"), "unknown");
 expect("compare 404: still orphaned", cfStatus("gone"), "orphaned");
 
+// A compare that answers proves GitHub has the commit: the detail must not say
+// that it was never pushed.
+const other = await driftWithFakeGh(new URL("../fixtures/otherbranch", import.meta.url).pathname);
+expect("on another branch: orphaned", other.inputs[0]?.status, "orphaned");
+expect("on another branch: the detail says GitHub has it", other.inputs[0]?.detail.includes("2 commit(s) not on main — GitHub has the commit"), true);
+
 console.log(fails ? `\n${fails} FAILED` : "\nall verb fixtures pass");
 process.exit(fails ? 1 : 0);

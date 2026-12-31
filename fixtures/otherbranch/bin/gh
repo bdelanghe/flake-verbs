@@ -1,0 +1,9 @@
+#!/bin/sh
+# Stand-in for `gh api`: the locked rev is pushed, on a branch that is two
+# commits ahead of main, so the compare answers.
+case "$2" in
+  repos/o/pushed) echo '{"default_branch":"main"}' ;;
+  repos/o/pushed/commits/main) echo '{"sha":"cccc","commit":{"committer":{"date":"2026-11-01T00:00:00Z"}}}' ;;
+  repos/o/pushed/compare/*) echo '{"ahead_by":0,"behind_by":2}' ;;
+  *) echo '{"message":"Not Found"}'; echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
+esac
